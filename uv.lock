@@ -771,6 +771,7 @@ dependencies = [
     { name = "rich" },
     { name = "selenium" },
     { name = "typer" },
+    { name = "tzdata" },
 ]
 
 [package.dev-dependencies]
@@ -796,6 +797,7 @@ requires-dist = [
     { name = "rich", specifier = ">=13" },
     { name = "selenium", specifier = ">=4.20" },
     { name = "typer", specifier = ">=0.12" },
+    { name = "tzdata", specifier = ">=2024.1" },
 ]
 
 [package.metadata.requires-dev]

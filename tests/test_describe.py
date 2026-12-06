@@ -153,3 +153,14 @@ def test_describe_product_end_to_end(tmp_path, con):
     status = con.execute("select status from products where id=?", (pid,)).fetchone()[0]
     assert status == "ready_for_review"
     assert describe.products_to_describe(con) == []
+
+
+def test_overloaded_model_falls_back(con, monkeypatch):
+    from lister import gemini
+
+    monkeypatch.setattr(gemini.time, "sleep", lambda s: None)
+    models = FakeModels([Err(503), Err(503), Err(503), text_reply("ok")])
+    cfg = {"gemini": {"model": "main", "fallback_model": "lite", "requests_per_minute": 1e6}}
+    c = GeminiCaller(cfg, con, SimpleNamespace(models=models))
+    assert c.generate(["x"], "test").text == "ok"
+    assert c.last_model == "lite"

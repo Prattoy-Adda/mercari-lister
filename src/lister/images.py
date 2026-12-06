@@ -218,6 +218,7 @@ def clean_product(
     res = CleanResult(product_id, ok=False, seconds=0.0)
     if not rows:
         res.error = "no photos"
+        db.set_status(con, product_id, "clean_failed", res.error)
         return res
     if len(rows) > max_photos:
         res.notes.append(f"{len(rows)} photos; kept the first {max_photos}")
@@ -259,7 +260,8 @@ def clean_product(
                 [(product_id, pos, kind, str(p), sha) for pos, kind, p, sha in saved],
             )
             con.execute(
-                "update products set status='cleaned', error=null where id=?", (product_id,)
+                "update products set status='cleaned', error=null, attempts=0 where id=?",
+                (product_id,),
             )
         res.ok = True
         res.photos = len(order)

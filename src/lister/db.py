@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 
@@ -64,11 +65,18 @@ def _migrate(con: sqlite3.Connection) -> None:
     cols = {r[1] for r in con.execute("pragma table_info(products)")}
     if "error" not in cols:
         con.execute("alter table products add column error text")
+    if "attempts" not in cols:  # failed tries at the current stage
+        con.execute("alter table products add column attempts integer not null default 0")
     con.commit()
 
 
 def set_status(con: sqlite3.Connection, product_id: str, status: str, error: str | None = None):
-    con.execute("update products set status=?, error=? where id=?", (status, error, product_id))
+    """A '*_failed' status counts one more failed attempt; any other status resets the count."""
+    attempts = "attempts+1" if status.endswith("_failed") else "0"
+    con.execute(
+        f"update products set status=?, error=?, attempts={attempts} where id=?",
+        (status, error, product_id),
+    )
     con.commit()
 
 
@@ -97,9 +105,26 @@ def log_gemini_call(con: sqlite3.Connection, kind: str, model: str, ok: bool) ->
     )
 
 
-def gemini_calls_today(con: sqlite3.Connection) -> int:
-    today = datetime.now().date().isoformat()
-    return con.execute("select count(*) from gemini_calls where at >= ?", (today,)).fetchone()[0]
+PACIFIC = ZoneInfo("America/Los_Angeles")
+
+
+def quota_day_start(now: datetime | None = None) -> datetime:
+    """Start of the current Gemini quota day as a local naive datetime (like gemini_calls.at).
+
+    Google resets free-tier daily quotas at midnight Pacific time, not local midnight
+    (in Japan that is 16:00 or 17:00)."""
+    now_pt = (now or datetime.now()).astimezone(PACIFIC)
+    start = now_pt.replace(hour=0, minute=0, second=0, microsecond=0)
+    return start.astimezone().replace(tzinfo=None)
+
+
+def gemini_calls_today(con: sqlite3.Connection, model: str | None = None) -> int:
+    """Successful calls this quota day (failed attempts are not charged by Google)."""
+    since = quota_day_start().isoformat(timespec="seconds")
+    sql, args = "select count(*) from gemini_calls where ok=1 and at >= ?", [since]
+    if model:
+        sql, args = sql + " and model=?", args + [model]
+    return con.execute(sql, args).fetchone()[0]
 
 
 def next_product_ids(con: sqlite3.Connection, count: int, day: str | None = None) -> list[str]:

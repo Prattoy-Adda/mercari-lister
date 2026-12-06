@@ -235,4 +235,5 @@ def test_gemini_retry_logs_every_attempt(con, monkeypatch):
     caller = gemini.GeminiCaller({"gemini": {"requests_per_minute": 1e6}}, con, client)
     resp = caller.generate(["x"], "same_product")
     assert resp.text == "yes"
-    assert db.gemini_calls_today(con) == 3
+    assert db.gemini_calls_today(con) == 1  # failed attempts are not charged
+    assert con.execute("select count(*) from gemini_calls").fetchone()[0] == 3

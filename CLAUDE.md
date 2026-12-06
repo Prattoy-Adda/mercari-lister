@@ -82,12 +82,21 @@ for cp312 with a macOS version <= 13.
   Gemini ping, Chrome, disk, RAM, photo folders, data/app.db + logs/)
 - `src/lister/platform_info.py`: OS helpers, `require_macos()`
 - `src/lister/db.py`: SQLite schema (products, photos, embeddings cache, gemini_calls)
-- `src/lister/gemini.py`: Gemini client (timeout, retry on 429/5xx, rpm/day limits, call log)
+- `src/lister/gemini.py`: Gemini client (timeout, rpm pacing, per-day cap counted from
+  midnight Pacific like Google's quota, per-minute 429 waits for retryDelay, per-day 429 ->
+  fallback model -> DailyLimitReached, retry on 5xx, call log)
 - `src/lister/group.py`: `lister group` (subfolders > NEXT separator card > time gap > CLIP,
   Gemini only for borderline CLIP scores); copies originals to output/<id>/originals/
 - `src/lister/images.py`: `lister clean` (main photo = sharpness + fill score; rembg on
   white with shadow, one session at a time; others gentle fix + pad; photos/01.jpg..,
   01_original.jpg kept for the review page; status grouped -> cleaned / clean_failed)
+- `src/lister/describe.py`: `lister describe` (research cached in output/<id>/research.json,
+  listing.json; status cleaned -> ready_for_review / describe_failed)
+- `src/lister/prepare.py`: `lister prepare` = group -> clean -> describe. Resumes from the
+  statuses; failed products retried up to `prepare.max_attempts` (`products.attempts`);
+  stops cleanly on DailyLimitReached; logs to logs/prepare-YYYYMMDD.log; lock in data/
+- `src/lister/schedule.py`: `lister schedule on|off|status` (launchd LaunchAgent, 02:00,
+  runs .venv python -m lister.cli prepare; macOS only)
 - `src/lister/benchmark.py`: `lister benchmark` (temp db; one real Gemini call)
 
 Models are cached in `data/models` (fastembed CLIP) and `~/.rembg` (rembg).
@@ -98,6 +107,8 @@ Models are cached in `data/models` (fastembed CLIP) and `~/.rembg` (rembg).
 uv sync                 # install
 uv run lister doctor    # check this machine
 uv run lister set-key   # store the Gemini key
+uv run lister prepare   # group -> clean -> describe the whole inbox (safe to rerun)
+uv run lister schedule on   # iMac: run prepare every night at 02:00
 uv run pytest           # tests
 uv run ruff check . && uv run ruff format .
 ```

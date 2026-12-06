@@ -215,7 +215,9 @@ def research(
             sources, queries = sources_from(resp)
             return (resp.text or "").strip(), sources, queries, True
         except Exception as e:  # noqa: BLE001
-            if getattr(e, "code", None) not in (403, 429):
+            from lister.gemini import DailyLimitReached
+
+            if getattr(e, "code", None) not in (403, 429) and not isinstance(e, DailyLimitReached):
                 raise
     config = types.GenerateContentConfig(temperature=0.2)
     resp = caller.generate(parts + [RESEARCH_PROMPT + NO_SEARCH_NOTE], "research", config)
@@ -282,15 +284,32 @@ def describe_product(
     output: Path,
     cfg: dict[str, Any],
     caller: GeminiCaller,
+    reuse_research: bool = True,
 ) -> DescribeResult:
+    """Research + listing for one product. The research result is cached in
+    output/<id>/research.json, so a retry after a bad listing does not pay for it again."""
     res = DescribeResult(product_id, ok=False)
     try:
         paths = product_photos(con, product_id)
         if not paths:
             raise ValueError("no cleaned photos; run `lister clean` first")
         photos = [load_image(p, 768) for p in paths[:4]]
-        use_search = bool(cfg.get("gemini", {}).get("price_search", True))
-        text, sources, queries, searched = research(caller, photos, use_search)
+        cache = output / product_id / "research.json"
+        cached = _read_research(cache) if reuse_research else None
+        if cached:
+            text, sources, queries, searched = cached
+        else:
+            use_search = bool(cfg.get("gemini", {}).get("price_search", True))
+            text, sources, queries, searched = research(caller, photos, use_search)
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(
+                json.dumps(
+                    {"text": text, "sources": sources, "queries": queries, "web_search": searched},
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
         draft = write_listing(caller, photos, text)
         price, steps = apply_price_rules(draft, cfg)
         listing = {
@@ -309,7 +328,7 @@ def describe_product(
                 "sources": sources,
                 "queries": queries,
             },
-            "model": caller.model,
+            "model": caller.last_model,
             "created_at": datetime.now().isoformat(timespec="seconds"),
         }
         (output / product_id).mkdir(parents=True, exist_ok=True)
@@ -326,6 +345,16 @@ def describe_product(
         res.error = f"{type(e).__name__}: {str(e)[:300]}"
         db.set_status(con, product_id, "describe_failed", res.error)
     return res
+
+
+def _read_research(path: Path) -> tuple[str, list, list, bool] | None:
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        if not d.get("text"):
+            return None
+        return d["text"], d.get("sources", []), d.get("queries", []), bool(d.get("web_search"))
+    except (OSError, ValueError, KeyError, AttributeError):
+        return None
 
 
 def products_to_describe(con: sqlite3.Connection, redo: bool = False) -> list[str]:

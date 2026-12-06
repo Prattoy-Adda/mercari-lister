@@ -13,11 +13,17 @@ gemini:
   # A Flash model your key can use on the free tier (checked 2026-12-06).
   # If doctor's Gemini call fails with 404, pick another Flash model from AI Studio.
   model: gemini-3.5-flash
+  # Used when the main model is overloaded (503/504). Lite writes simpler Japanese.
+  fallback_model: gemini-3.5-flash-lite
   timeout_seconds: 180          # research answers can take over a minute
   # Free-tier limits; check AI Studio for your project's current numbers.
   # Measured for gemini-3.5-flash in Dec 2026: about 5 per minute, 20 per day.
   requests_per_minute: 5
   requests_per_day: 20
+  # On a per-minute 429, wait as long as Google asks (or 60 s) and retry this many times.
+  # A per-day 429 is not retried: prepare stops and the next run continues.
+  # The day resets at midnight Pacific time (16:00/17:00 in Japan), as Google's does.
+  max_429_retries: 4
   # Price research with Google Search grounding. Not included in the free tier for
   # Gemini 3 models (refused with 429), so off by default: Gemini estimates from its
   # own knowledge and listing.json has no source URLs. Turn on with a paid key; if
@@ -64,6 +70,13 @@ shipping:
   method: null                # PLACEHOLDER, e.g. らくらくメルカリ便
   days_to_ship: null          # PLACEHOLDER, e.g. 1~2日で発送
   ship_from_prefecture: null  # PLACEHOLDER, e.g. 東京都
+
+prepare:
+  max_attempts: 3             # failed products are retried on later runs, at most this often
+
+schedule:                     # `lister schedule on` (iMac only): nightly `lister prepare`
+  hour: 2
+  minute: 0
 
 posting:
   daily_fill_cap: 5           # start at 5 to 10; raise slowly only if the account stays healthy

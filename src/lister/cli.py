@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import getpass
+import sys
+from enum import StrEnum
+from typing import Annotated
 
 import typer
 from rich.console import Console
@@ -173,7 +176,9 @@ def describe(
             with console.status(f"Describing {pid} ({i}/{len(ids)})..."):
                 try:
                     results.append(
-                        desc.describe_product(con, pid, cfg["paths"]["output"], cfg, caller)
+                        desc.describe_product(
+                            con, pid, cfg["paths"]["output"], cfg, caller, reuse_research=not redo
+                        )
                     )
                 except DailyLimitReached:
                     console.print("[yellow]Gemini daily limit reached; continue tomorrow.[/yellow]")
@@ -196,6 +201,128 @@ def describe(
             console.print_json(json.dumps(shown, ensure_ascii=False))
     ok = sum(r.ok for r in results)
     console.print(f"{ok}/{len(results)} ready for review. Gemini calls this run: {caller.calls}")
+
+
+@app.command()
+def prepare(
+    retry_failed: bool = typer.Option(
+        False, "--retry-failed", help="Also retry products that failed max_attempts times."
+    ),
+    no_gemini_group: bool = typer.Option(
+        False, "--no-gemini-group", help="Group with CLIP only (save Gemini calls for listings)."
+    ),
+) -> None:
+    """Run group -> clean -> describe over the whole inbox. Safe to rerun; resumes."""
+    from rich.progress import BarColumn, MofNCompleteColumn, TextColumn, TimeElapsedColumn
+    from rich.progress import Progress as Bar
+
+    from lister import db
+    from lister import prepare as prep
+    from lister.config import DATA_DIR, LOGS_DIR
+
+    cfg = load_config()
+    interactive = sys.stdout.isatty()
+    log_path = prep.setup_logging(LOGS_DIR, echo=not interactive)
+    try:
+        with prep.run_lock(DATA_DIR / "prepare.lock"):
+            con = db.connect()
+            try:
+                if interactive:
+                    columns = (
+                        TextColumn("{task.description}"),
+                        BarColumn(),
+                        MofNCompleteColumn(),
+                        TimeElapsedColumn(),
+                    )
+                    with Bar(*columns, console=console) as bar:
+                        tasks: dict[str, int] = {}
+
+                        def update(stage: str, done: int, total: int, pid: str) -> None:
+                            if stage not in tasks:
+                                tasks[stage] = bar.add_task(stage, total=max(total, 1))
+                            label = f"{stage:<9} {pid}" if pid else stage
+                            bar.update(
+                                tasks[stage],
+                                completed=done if total else 1,
+                                total=max(total, 1),
+                                description=label,
+                            )
+
+                        summary = prep.run_prepare(
+                            cfg,
+                            con,
+                            use_gemini_group=not no_gemini_group,
+                            retry_failed=retry_failed,
+                            progress=update,
+                        )
+                else:
+                    summary = prep.run_prepare(
+                        cfg, con, use_gemini_group=not no_gemini_group, retry_failed=retry_failed
+                    )
+            finally:
+                con.close()
+    except prep.AlreadyRunning as e:
+        console.print(f"[yellow]{e}[/yellow]")
+        return
+    _print_prepare_summary(summary, log_path)
+    if summary.no_key:
+        raise typer.Exit(1)
+
+
+def _print_prepare_summary(s, log_path) -> None:
+    t = Table(title="lister prepare", show_header=False)
+    t.add_column("What")
+    t.add_column("Count", justify="right")
+    t.add_row("New products grouped", str(s.new_products))
+    t.add_row("Photos skipped (already grouped)", str(s.already_grouped))
+    t.add_row("Cleaned", str(s.cleaned))
+    t.add_row("[green]Ready for review (this run)[/green]", f"[green]{len(s.ready)}[/green]")
+    t.add_row("Ready for review (whole queue)", str(s.queue_ready))
+    t.add_row("[red]Failed this run[/red]" if s.failed else "Failed this run", str(len(s.failed)))
+    t.add_row("Gave up (failed too often)", str(len(s.gave_up)))
+    t.add_row("Waiting for Gemini", str(s.waiting))
+    t.add_row("Gemini calls this run", str(s.gemini_calls))
+    t.add_row("Gemini calls today", f"{s.gemini_today} (limit {s.gemini_per_day} per model)")
+    t.add_row("Time", f"{s.seconds / 60:.1f} min")
+    console.print(t)
+    for f in s.failed:
+        console.print(f"[red]failed[/red] {f.product_id} ({f.stage}): {f.reason}")
+    for f in s.gave_up:
+        console.print(
+            f"[yellow]gave up[/yellow] {f.product_id} ({f.stage}): {f.reason}"
+            "  (retry with --retry-failed)"
+        )
+    for note in s.notes:
+        console.print(f"[yellow]{note}[/yellow]")
+    if s.stopped:
+        console.print(f"[yellow]{s.stopped}[/yellow]")
+    console.print(f"Log: {log_path}")
+
+
+class ScheduleAction(StrEnum):
+    on = "on"
+    off = "off"
+    status = "status"
+
+
+@app.command()
+def schedule(
+    action: Annotated[ScheduleAction, typer.Argument(help="on, off or status")],
+) -> None:
+    """Run `lister prepare` every night (02:00 by default) with launchd. iMac only."""
+    from lister import schedule as sch
+    from lister.platform_info import MacOnlyFeature
+
+    try:
+        if action is ScheduleAction.on:
+            console.print(sch.turn_on(load_config()))
+            console.print(sch.WAKE_HINT)
+        elif action is ScheduleAction.off:
+            console.print(sch.turn_off())
+        else:
+            console.print(sch.status())
+    except MacOnlyFeature as e:
+        console.print(f"[yellow]{e}[/yellow]")
 
 
 @app.command()
