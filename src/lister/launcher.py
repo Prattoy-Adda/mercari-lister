@@ -16,7 +16,7 @@ from pathlib import Path
 from lister.config import PROJECT_ROOT
 
 NAME = "Mercari Lister"
-COMMAND = "uv run lister review --chrome --no-browser"
+COMMAND = "uv run lister start"
 
 
 def file_name(system: str) -> str:
@@ -44,7 +44,7 @@ def render(system: str, project_root: Path, uv_path: Path | None) -> str:
         ) + "$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin"
         lines = [
             "#!/bin/bash",
-            "# Mercari Lister: starts the review page and opens it in Chrome.",
+            "# Mercari Lister: prepares new photos, then opens the review page in Chrome.",
             "# Close this Terminal window (or press Ctrl+C) to stop it.",
             f'export PATH="{path}:$PATH"',
             f'cd "{project}" || exit 1',
@@ -55,7 +55,7 @@ def render(system: str, project_root: Path, uv_path: Path | None) -> str:
     if system == "Windows":
         lines = [
             "@echo off",
-            "rem Mercari Lister: starts the review page and opens it in Chrome.",
+            "rem Mercari Lister: prepares new photos, then opens the review page in Chrome.",
             "rem Close this window (or press Ctrl+C) to stop it.",
             "chcp 65001 >nul",
         ]

@@ -29,7 +29,9 @@ Developed on a Windows 11 laptop; runs in production on a 2017 Intel iMac
 - macOS-only parts (launchd schedule, Keychain setup) must skip cleanly on
   Windows with a clear message: use `lister.platform_info.require_macos()`.
   `lister launcher` writes `Mercari Lister.command` on macOS and
-  `Mercari Lister.bat` on Windows (Desktop; runs `lister review --chrome`).
+  `Mercari Lister.bat` on Windows (Desktop; runs `lister start` = review page in
+  Chrome first, then prepare in the same window; prepare errors never take the page down;
+  db uses WAL + 30 s busy timeout for this).
 - `scripts/update_imac.sh` runs `git pull`, `uv sync`, `uv run lister doctor`.
 - `tests/fixtures/fake_sell.html` is a fake Mercari sell page so the Phase 6
   form filler can be tested on Windows. **Never open the real Mercari site from
@@ -133,6 +135,7 @@ uv run lister set-key   # store the Gemini key
 uv run lister prepare   # group -> clean -> describe the whole inbox (safe to rerun)
 uv run lister schedule on   # iMac: run prepare every night at 02:00
 uv run lister review    # review page on http://127.0.0.1:7860
+uv run lister start     # open the review page, then prepare new photos (the icon runs this)
 uv run lister launcher  # Desktop icon that opens the review page in Chrome
 uv run lister post --login     # iMac, once: log in to Mercari by hand in Chrome
 uv run lister post --snapshot  # iMac: save the sell page HTML to logs/ to fix selectors

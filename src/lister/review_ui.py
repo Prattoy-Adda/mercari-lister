@@ -453,7 +453,8 @@ def build_app(cfg: dict[str, Any], db_path: Path, site=None, session=None):
         def tick():
             with connect() as con:
                 if post.filling_product(con) is None:
-                    return gr.update(), gr.update()
+                    # keep the counters live while prepare adds products in the background
+                    return gr.update(), _counters_md(review.counters(con))
                 try:
                     done = post.check_done(con, cfg, session)
                 except Exception as e:  # noqa: BLE001 - keep the page alive

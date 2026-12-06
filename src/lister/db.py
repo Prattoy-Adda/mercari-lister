@@ -54,8 +54,10 @@ create table if not exists gemini_calls (
 def connect(path: Path | None = None) -> sqlite3.Connection:
     path = path or config.DB_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path)
+    # timeout + WAL: the review page can read while prepare writes (the Desktop icon runs both)
+    con = sqlite3.connect(path, timeout=30)
     con.row_factory = sqlite3.Row
+    con.execute("pragma journal_mode=WAL")
     con.executescript(SCHEMA)
     _migrate(con)
     return con

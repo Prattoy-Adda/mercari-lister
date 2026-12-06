@@ -5,6 +5,7 @@ from __future__ import annotations
 import getpass
 import sys
 from enum import StrEnum
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -353,6 +354,52 @@ def review(
 
 
 @app.command()
+def start(
+    skip_prepare: bool = typer.Option(False, "--skip-prepare", help="Only open the review page."),
+) -> None:
+    """One click: open the review page in Chrome, then prepare any new photos in the inbox
+    while it is open (new products appear as they finish). The Desktop icon runs this."""
+    from lister import config, review_ui
+
+    cfg = load_config()
+    paths = cfg.get("paths", {})
+    for key in ("inbox", "output", "posted"):
+        if key in paths:
+            Path(paths[key]).mkdir(parents=True, exist_ok=True)
+
+    if review_ui.is_serving():  # already open from an earlier click: just show it
+        review(browser=False, chrome=True)
+        return
+
+    def opened(u: str) -> None:
+        console.print(f"Review page: {u}  (opened in {review_ui.open_in_chrome(u)})")
+
+    app_ = review_ui.launch(cfg, config.DB_PATH, open_browser=False, block=False, open_with=opened)
+    if not skip_prepare:
+        console.rule("Preparing new photos (the review page is already open)")
+        console.print(f"Inbox: {paths.get('inbox', '?')}")
+        if not keystore.get_gemini_key() and sys.stdin.isatty():
+            console.print("[yellow]No Gemini API key stored yet.[/yellow]")
+            try:
+                set_key()
+            except typer.Exit:
+                console.print("Skipping the listing text for now; photos are still prepared.")
+        try:
+            prepare(retry_failed=False, no_gemini_group=False)
+        except typer.Exit:
+            pass  # summary already printed (e.g. no key); the review page stays open
+        except Exception as e:  # noqa: BLE001 - never take the review page down
+            console.print(f"[red]Prepare stopped: {type(e).__name__}: {e}[/red]")
+            console.print("Details are in logs/. The review page stays open.")
+    console.rule("Ready")
+    console.print(
+        "The review page is open in Chrome. Keep this window open while you work; "
+        "close it (or press Ctrl+C) when you are done."
+    )
+    app_.block_thread()
+
+
+@app.command()
 def launcher() -> None:
     """Put a 'Mercari Lister' icon on the Desktop that opens the review page in Chrome."""
     from lister import launcher as lnch
@@ -369,7 +416,10 @@ def launcher() -> None:
             "close that window to stop the review page."
         )
     else:
-        console.print("Double-click it to open the review page. Close its window to stop.")
+        console.print(
+            "Double-click it: it prepares new photos, then opens the review page. "
+            "Close its window to stop."
+        )
 
 
 @app.command()

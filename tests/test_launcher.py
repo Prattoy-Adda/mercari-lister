@@ -19,7 +19,7 @@ def test_render_mac():
     assert text.startswith("#!/bin/bash\n") and "\r" not in text
     assert 'cd "/Users/me/mercari-lister" || exit 1' in text
     assert 'export PATH="/Users/me/.local/bin:' in text
-    assert text.rstrip().endswith("uv run lister review --chrome --no-browser")
+    assert text.rstrip().endswith("uv run lister start")
 
 
 def test_render_windows():
@@ -32,13 +32,13 @@ def test_render_windows():
     assert "chcp 65001 >nul" in text
     assert r'set "PATH=C:\tools\uv;%PATH%"' in text
     assert r'cd /d "C:\Users\me\mercari-lister" || goto :fail' in text
-    assert "uv run lister review --chrome --no-browser" in text
+    assert "uv run lister start" in text
     assert "pause" in text
 
 
 def test_render_without_uv_on_path():
     text = launcher.render("Windows", PureWindowsPath(r"C:\p"), None)
-    assert 'set "PATH=' not in text and "uv run lister review" in text
+    assert 'set "PATH=' not in text and "uv run lister start" in text
 
 
 def test_render_refuses_quote_in_path():
@@ -138,3 +138,61 @@ def test_is_serving_on_a_free_port():
         free = s.getsockname()[1]
     assert review_ui.is_serving(free) is False
     assert sys.platform  # keep imports used on every OS
+
+
+class FakeApp:
+    def __init__(self, order):
+        self.order = order
+
+    def block_thread(self):
+        self.order.append("block")
+
+
+def fake_start_env(monkeypatch, tmp_path, order, serving=False):
+    from lister import cli
+
+    cfg = {"paths": {k: tmp_path / k for k in ("inbox", "output", "posted")}}
+    monkeypatch.setattr(cli, "load_config", lambda: cfg)
+    monkeypatch.setattr(review_ui, "is_serving", lambda port=7860: serving)
+    monkeypatch.setattr(review_ui, "open_in_chrome", lambda url: order.append("chrome") or "C")
+    monkeypatch.setattr(cli.keystore, "get_gemini_key", lambda: "k")
+
+    def fake_launch(cfg, db_path, open_browser=True, block=True, open_with=None, **kw):
+        assert block is False and open_browser is False
+        order.append("serve")
+        open_with(review_ui.url_for())
+        return FakeApp(order)
+
+    monkeypatch.setattr(review_ui, "launch", fake_launch)
+    return cli
+
+
+def test_start_opens_review_then_prepares(monkeypatch, tmp_path):
+    order = []
+    cli = fake_start_env(monkeypatch, tmp_path, order)
+    monkeypatch.setattr(cli, "prepare", lambda **kw: order.append("prepare"))
+    result = CliRunner().invoke(cli.app, ["start"])
+    assert result.exit_code == 0, result.output
+    assert order == ["serve", "chrome", "prepare", "block"]
+    assert all((tmp_path / k).is_dir() for k in ("inbox", "output", "posted"))
+
+
+def test_start_keeps_review_open_if_prepare_fails(monkeypatch, tmp_path):
+    order = []
+    cli = fake_start_env(monkeypatch, tmp_path, order)
+
+    def boom(**kw):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(cli, "prepare", boom)
+    result = CliRunner().invoke(cli.app, ["start"])
+    assert result.exit_code == 0, result.output
+    assert order == ["serve", "chrome", "block"] and "disk full" in result.output
+
+
+def test_start_when_already_open_just_shows_it(monkeypatch, tmp_path):
+    order = []
+    cli = fake_start_env(monkeypatch, tmp_path, order, serving=True)
+    monkeypatch.setattr(cli, "prepare", lambda **kw: order.append("prepare"))
+    assert CliRunner().invoke(cli.app, ["start"]).exit_code == 0
+    assert order == ["chrome"]

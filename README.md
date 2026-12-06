@@ -46,6 +46,9 @@ the rules the code follows.
    uv run lister launcher
    ```
    On the Mac the first time: right-click the icon > Open (macOS asks once).
+   From then on, **double-clicking the icon is all you need**: the review page opens in
+   Chrome straight away, and any new photos in the inbox are prepared in the icon's window
+   while you work (new products appear on the page as they finish).
 
 ### iMac only
 
@@ -73,7 +76,9 @@ uv run lister post --snapshot  # saves the sell page to logs/ (fills nothing)
 2. **Prepare** runs by itself at 02:00. To run it now: `uv run lister prepare`. The Gemini
    free tier allows about 20 requests a day (2 per product), so a big batch takes several
    nights; it stops cleanly and continues the next night.
-3. **Review**: double-click **Mercari Lister** on the Desktop. The page opens in Chrome.
+3. **Review**: double-click **Mercari Lister** on the Desktop. The review page opens in
+   Chrome; meanwhile the icon's window prepares any new photos (on the iMac most are already
+   done overnight) and the counters at the top go up as products become ready.
    - Fix the title (40 characters max; the counter turns red over), description,
      category, condition and price. Reorder or remove photos, or switch photo 1 between
      the cropped version and the full photo.
