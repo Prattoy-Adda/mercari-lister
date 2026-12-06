@@ -194,9 +194,11 @@ def _stage_clean(cfg, con, output, remover, max_attempts, s, report) -> None:
     if not ids:
         return
     icfg = cfg.get("images", {})
-    rem = remover or images.BackgroundRemover(
-        icfg.get("rembg_model", "isnet-general-use"), icfg.get("rembg_fallback_model", "u2net")
-    )
+    rem = remover
+    if rem is None and images.remove_background(cfg):  # rembg only when turned on
+        rem = images.BackgroundRemover(
+            icfg.get("rembg_model", "isnet-general-use"), icfg.get("rembg_fallback_model", "u2net")
+        )
     try:
         for i, pid in enumerate(ids):
             report("clean", i, len(ids), pid)
@@ -211,7 +213,7 @@ def _stage_clean(cfg, con, output, remover, max_attempts, s, report) -> None:
                 log.info("clean %s: %s", pid, note)
             report("clean", i + 1, len(ids), pid)
     finally:
-        if remover is None:
+        if remover is None and rem is not None:
             rem.close()  # free the rembg model before Gemini work (8 GB iMac)
 
 

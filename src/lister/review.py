@@ -1,8 +1,8 @@
 """Review queue logic for `lister review` (no Gradio here, so all of it is testable).
 
 listing.json in output/<id>/ is the hand-off to the Phase 6 poster. Review edits it in place:
-`photos` is the final ordered list (photo 1 may be 01.jpg, cleaned on white, or
-01_original.jpg), and the text fields and `price_jpy` hold the owner's edits.
+`photos` is the final ordered list (photo 1 may be 01.jpg, cropped, or
+01_original.jpg, the full photo), and the text fields and `price_jpy` hold the owner's edits.
 
 Products are never removed from the database (status deleted / merged instead), so the
 sha256 dedupe keeps `lister prepare` from importing those photos again.
@@ -237,7 +237,7 @@ def remove(photos: list[str], i: int) -> list[str]:
 
 
 def toggle_main(photos: list[str]) -> list[str]:
-    """Swap the main shot between cleaned-on-white and the original background."""
+    """Swap the main shot between the cropped version and the full photo."""
     swap = {MAIN_CLEANED: MAIN_ORIGINAL, MAIN_ORIGINAL: MAIN_CLEANED}
     out = []
     changed = False

@@ -285,6 +285,7 @@ def test_failures_are_retried_then_given_up(tmp_path, con, sleeps):
 def test_interrupted_run_resumes_without_duplicates(tmp_path, con, sleeps):
     make_inbox(tmp_path, 3)
     cfg = make_cfg(tmp_path)
+    cfg["images"]["remove_background"] = True  # interrupt inside the rembg step
     calls = {"n": 0}
 
     def flaky_remover(img):

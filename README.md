@@ -4,8 +4,9 @@ Turns a folder of product photos into ready Mercari Japan listings, then fills t
 form one product at a time in Chrome. **You** check each form and press 出品する; the program
 never does.
 
-1. **Prepare** (automatic, every night on the iMac): group photos into products, clean
-   them (main photo on white), let Gemini research the price and write the listing.
+1. **Prepare** (automatic, every night on the iMac): group photos into products, crop
+   each photo to the product and centre it (the real background is kept), let Gemini
+   research the price and write the listing.
 2. **Review** (the page you open from the Desktop): fix and approve each listing.
 3. **Post**: "Fill next" fills the Mercari form in Chrome; you check it and press 出品する.
 
@@ -75,7 +76,7 @@ uv run lister post --snapshot  # saves the sell page to logs/ (fills nothing)
 3. **Review**: double-click **Mercari Lister** on the Desktop. The page opens in Chrome.
    - Fix the title (40 characters max; the counter turns red over), description,
      category, condition and price. Reorder or remove photos, or switch photo 1 between
-     the cleaned (white background) and original version.
+     the cropped version and the full photo.
    - **Approve** (Ctrl/⌘+Enter), **Skip** (Ctrl/⌘+→), **Regenerate text** (1 Gemini call),
      **Merge with previous**, **Split into new product**, **Delete**.
    - Copy buttons next to each field are there for posting by hand.
@@ -87,6 +88,19 @@ uv run lister post --snapshot  # saves the sell page to logs/ (fills nothing)
    - If a fill stops ("Stopped at …"), the screenshot is in `logs/`.
 
 Close the launcher's window (or press Ctrl+C in it) to stop the review page.
+
+### Photo style
+
+Photos keep their real background: each one is cropped around the product, centred in a
+square (1080×1080) and given a gentle brightness / white-balance fix. In
+`config.local.yaml`:
+
+- `images.crop_margin` (default 0.12): space left around the product.
+- `images.remove_background: true` puts the main photo on white instead (slower; uses
+  rembg).
+
+After changing these, `uv run lister clean --refresh` redoes the photos of products not
+yet posted, without touching their text, order or status (no Gemini calls).
 
 ## Update the iMac
 
@@ -118,5 +132,5 @@ uv run pytest
 uv run ruff check . && uv run ruff format .
 ```
 
-Tests use a fake Gemini client, fake background removal and the local fake sell page
+Tests use a fake Gemini client, synthetic photos, fake background removal and the local fake sell page
 `tests/fixtures/fake_sell.html` (headless Chrome). They never call Gemini or open Mercari.

@@ -89,7 +89,7 @@ def _sources_html(item: review.Item) -> str:
 def _gallery(photos: list[str]) -> list[tuple[str, str]]:
     out = []
     for k, p in enumerate(photos, start=1):
-        tag = {review.MAIN_CLEANED: " (cleaned)", review.MAIN_ORIGINAL: " (original)"}
+        tag = {review.MAIN_CLEANED: " (cropped)", review.MAIN_ORIGINAL: " (full photo)"}
         out.append((p, f"{k}{tag.get(Path(p).name, '')}"))
     return out
 
@@ -150,7 +150,7 @@ def build_app(cfg: dict[str, Any], db_path: Path, site=None, session=None):
                     left_b = gr.Button("◀ Move", size="sm")
                     right_b = gr.Button("Move ▶", size="sm")
                     remove_b = gr.Button("Remove photo", size="sm")
-                    toggle_b = gr.Button("Photo 1: cleaned ⇄ original", size="sm")
+                    toggle_b = gr.Button("Photo 1: cropped ⇄ full photo", size="sm")
                 split_pick = gr.CheckboxGroup(
                     label="Photos for the new product (Split)", choices=[]
                 )

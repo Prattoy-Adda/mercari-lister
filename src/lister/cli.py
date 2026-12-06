@@ -106,16 +106,34 @@ def group(
 def clean(
     product: str = typer.Option(None, help="Clean only this product id."),
     redo: bool = typer.Option(False, "--redo", help="Also redo products already cleaned."),
+    refresh: bool = typer.Option(
+        False,
+        "--refresh",
+        help="Re-render existing listing photos with the current crop settings "
+        "(keeps status, text and photo order; no Gemini).",
+    ),
 ) -> None:
-    """Make listing photos: main photo on white, others gently fixed, 1080x1080."""
+    """Make listing photos: cropped to the product and centred, real background, 1080x1080."""
     from lister import db, images
 
     cfg = load_config()
     icfg = cfg.get("images", {})
     con = db.connect()
-    remover = images.BackgroundRemover(
-        icfg.get("rembg_model", "isnet-general-use"), icfg.get("rembg_fallback_model", "u2net")
-    )
+    if refresh:
+        try:
+            with console.status("Re-rendering listing photos..."):
+                r = images.refresh_photos(con, cfg)
+        finally:
+            con.close()
+        console.print(f"Re-rendered {r.photos} photos of {r.products} products.")
+        if r.skipped:
+            console.print(f"[yellow]Skipped {r.skipped} (file or original missing).[/yellow]")
+        return
+    remover = None
+    if images.remove_background(cfg):
+        remover = images.BackgroundRemover(
+            icfg.get("rembg_model", "isnet-general-use"), icfg.get("rembg_fallback_model", "u2net")
+        )
     ids = [product] if product else images.products_to_clean(con, redo)
     if not ids:
         console.print("Nothing to clean. Run `lister group` first (or use --redo).")
@@ -127,7 +145,8 @@ def clean(
             with console.status(f"Cleaning {pid} ({i}/{len(ids)})..."):
                 results.append(images.clean_product(con, pid, cfg["paths"]["output"], cfg, remover))
     finally:
-        remover.close()
+        if remover is not None:
+            remover.close()
         con.close()
 
     table = Table(title=f"lister clean: {sum(r.ok for r in results)}/{len(results)} cleaned")

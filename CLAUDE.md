@@ -88,9 +88,11 @@ for cp312 with a macOS version <= 13.
   fallback model -> DailyLimitReached, retry on 5xx, call log)
 - `src/lister/group.py`: `lister group` (subfolders > NEXT separator card > time gap > CLIP,
   Gemini only for borderline CLIP scores); copies originals to output/<id>/originals/
-- `src/lister/images.py`: `lister clean` (main photo = sharpness + fill score; rembg on
-  white with shadow, one session at a time; others gentle fix + pad; photos/01.jpg..,
-  01_original.jpg kept for the review page; status grouped -> cleaned / clean_failed)
+- `src/lister/images.py`: `lister clean` (main photo = sharpness + fill score; every photo
+  gentle fix + crop_align: square crop centred on the product, real background kept, no
+  white bars; rembg on white only if `images.remove_background: true`, otherwise rembg is
+  never loaded; photos/01.jpg.., 01_original.jpg = full photo 1 for the review toggle;
+  status grouped -> cleaned / clean_failed; `--refresh` re-renders photos in place)
 - `src/lister/describe.py`: `lister describe` (research cached in output/<id>/research.json,
   listing.json; status cleaned -> ready_for_review / describe_failed)
 - `src/lister/prepare.py`: `lister prepare` = group -> clean -> describe. Resumes from the
@@ -120,7 +122,7 @@ for cp312 with a macOS version <= 13.
   uv folders written in; Windows Desktop read from the registry for OneDrive)
 - `src/lister/benchmark.py`: `lister benchmark` (temp db; one real Gemini call)
 
-Models are cached in `data/models` (fastembed CLIP) and `~/.rembg` (rembg).
+Models are cached in `data/models` (fastembed CLIP) and `~/.rembg` (rembg, only if on).
 
 ## Commands
 

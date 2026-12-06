@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from lister import db, images
 
 CFG = {"images": {"size_px": 1080, "jpeg_quality": 90, "max_photos": 20}}
+WHITE = {"images": {**CFG["images"], "remove_background": True}}  # old rembg path
 
 
 def product_photo(sharp=True, fill=0.5, size=(800, 600), bg=(120, 140, 120)):
@@ -110,7 +111,7 @@ def test_clean_product_end_to_end(tmp_path):
     before = [p.tobytes() for p in pics]
     pid = setup_product(con, tmp_path, pics)
     rem = RecordingRemover()
-    res = images.clean_product(con, pid, tmp_path / "out", CFG, rem)
+    res = images.clean_product(con, pid, tmp_path / "out", WHITE, rem)
     assert res.ok, res.error
     assert rem.calls == 1  # only photo 1 goes through rembg
     photos = tmp_path / "out" / pid / "photos"
@@ -147,7 +148,7 @@ def test_failure_marks_product(tmp_path):
     def broken(img):
         raise RuntimeError("model missing")
 
-    res = images.clean_product(con, pid, tmp_path / "out", CFG, broken)
+    res = images.clean_product(con, pid, tmp_path / "out", WHITE, broken)
     assert not res.ok and "model missing" in res.error
     row = con.execute("select status, error from products where id=?", (pid,)).fetchone()
     assert row[0] == "clean_failed" and "model missing" in row[1]
@@ -178,3 +179,87 @@ def test_background_remover_holds_one_session(monkeypatch):
     assert rem._model_name == "good"  # the failed session was dropped
     rem(product_photo())
     assert loaded == ["bad", "good"]  # no reloads, no retrying the broken model
+
+
+# ---------- crop and centre (default: real background kept) ----------
+
+
+def off_centre_photo(size=(1200, 800), bg=(120, 140, 120)):
+    img = Image.new("RGB", size, bg)
+    ImageDraw.Draw(img).rectangle((850, 150, 1050, 350), fill=(200, 40, 40))
+    return img
+
+
+def red_centre(a):
+    ys, xs = np.where(a[..., 0].astype(int) - a[..., 1] > 80)
+    return (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2, xs.max() - xs.min()
+
+
+def test_product_box_finds_product():
+    box = images.product_box(off_centre_photo())
+    assert box is not None
+    x0, y0, x1, y1 = box
+    assert abs(x0 - 850) < 20 and abs(y0 - 150) < 20 and abs(x1 - 1050) < 20 and abs(y1 - 350) < 20
+
+
+def test_crop_align_centres_and_keeps_background():
+    out = images.crop_align(off_centre_photo(), 600)
+    a = np.asarray(out)
+    assert out.size == (600, 600)
+    cx, cy, width = red_centre(a)
+    assert abs(cx - 300) < 10 and abs(cy - 300) < 10
+    assert 400 < width < 500  # product fills the frame minus the margin
+    for corner in (a[3, 3], a[-3, -3], a[3, -3], a[-3, 3]):
+        assert abs(int(corner[1]) - 140) < 15 and corner.max() < 200  # real background, not white
+
+
+def test_crop_align_product_at_edge_pads_with_background():
+    img = Image.new("RGB", (400, 1000), (120, 140, 120))  # tall, product nearly full width
+    ImageDraw.Draw(img).rectangle((10, 400, 390, 600), fill=(200, 40, 40))
+    a = np.asarray(images.crop_align(img, 500))
+    assert a.shape[:2] == (500, 500)
+    assert (a == 255).all(axis=2).mean() < 0.01  # no white bars
+
+
+def test_crop_align_plain_photo_centre_square():
+    img = Image.new("RGB", (900, 600), (90, 90, 90))
+    assert images.product_box(img) is None
+    out = images.crop_align(img, 300)
+    assert out.size == (300, 300) and np.asarray(out)[150, 150].tolist() == [90, 90, 90]
+
+
+def test_clean_product_default_never_uses_rembg(tmp_path):
+    con = db.connect(tmp_path / "app.db")
+    pid = setup_product(con, tmp_path, [off_centre_photo(), off_centre_photo()])
+
+    def must_not_run(img):
+        raise AssertionError("rembg must not run when remove_background is off")
+
+    res = images.clean_product(con, pid, tmp_path / "out", CFG, must_not_run)
+    assert res.ok, res.error
+    assert res.model == "crop"
+    photos = tmp_path / "out" / pid / "photos"
+    assert sorted(p.name for p in photos.iterdir()) == ["01.jpg", "01_original.jpg", "02.jpg"]
+    for name in ("01.jpg", "02.jpg"):
+        a = np.asarray(Image.open(photos / name))
+        assert a[3, 3].max() < 200  # background kept, not white
+        cx, cy, _ = red_centre(a)
+        assert abs(cx - 540) < 20 and abs(cy - 540) < 20
+    # without a remover at all it works too
+    assert images.clean_product(con, pid, tmp_path / "out", CFG).ok
+
+
+def test_refresh_rerenders_in_place(tmp_path):
+    con = db.connect(tmp_path / "app.db")
+    pid = setup_product(con, tmp_path, [off_centre_photo(), off_centre_photo()])
+    assert images.clean_product(con, pid, tmp_path / "out", WHITE, fake_remover).ok
+    con.execute("update products set status='ready_for_review' where id=?", (pid,))
+    con.commit()
+    main = tmp_path / "out" / pid / "photos" / "01.jpg"
+    assert (np.asarray(Image.open(main))[3, 3] > 240).all()  # on white before
+    r = images.refresh_photos(con, CFG)
+    assert (r.products, r.photos, r.skipped) == (1, 3, 0)
+    a = np.asarray(Image.open(main))
+    assert a[3, 3].max() < 200  # now the real background, cropped
+    status = con.execute("select status from products where id=?", (pid,)).fetchone()[0]
+    assert status == "ready_for_review"

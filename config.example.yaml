@@ -45,7 +45,9 @@ grouping:
 images:
   size_px: 1080
   jpeg_quality: 90
-  rembg_model: isnet-general-use
+  crop_margin: 0.12           # space around the product when cropping (share of its size)
+  remove_background: false    # true = main photo cut out and put on white (rembg)
+  rembg_model: isnet-general-use      # rembg models: used only when remove_background is true
   rembg_fallback_model: u2net
   max_photos: 20              # Mercari limit
 
