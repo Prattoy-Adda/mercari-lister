@@ -32,6 +32,14 @@ create table if not exists embeddings (
     vector  blob not null,
     primary key (sha256, model)
 );
+create table if not exists clean_photos (
+    product_id  text not null references products(id),
+    position    integer not null,
+    kind        text not null,  -- 'main_cleaned', 'main_original', 'photo'
+    path        text not null,
+    source_sha  text not null,
+    primary key (product_id, kind, position)
+);
 create table if not exists gemini_calls (
     id      integer primary key autoincrement,
     kind    text not null,
@@ -48,7 +56,20 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
     con = sqlite3.connect(path)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    _migrate(con)
     return con
+
+
+def _migrate(con: sqlite3.Connection) -> None:
+    cols = {r[1] for r in con.execute("pragma table_info(products)")}
+    if "error" not in cols:
+        con.execute("alter table products add column error text")
+    con.commit()
+
+
+def set_status(con: sqlite3.Connection, product_id: str, status: str, error: str | None = None):
+    con.execute("update products set status=?, error=? where id=?", (status, error, product_id))
+    con.commit()
 
 
 def known_hashes(con: sqlite3.Connection) -> set[str]:

@@ -100,6 +100,51 @@ def group(
 
 
 @app.command()
+def clean(
+    product: str = typer.Option(None, help="Clean only this product id."),
+    redo: bool = typer.Option(False, "--redo", help="Also redo products already cleaned."),
+) -> None:
+    """Make listing photos: main photo on white, others gently fixed, 1080x1080."""
+    from lister import db, images
+
+    cfg = load_config()
+    icfg = cfg.get("images", {})
+    con = db.connect()
+    remover = images.BackgroundRemover(
+        icfg.get("rembg_model", "isnet-general-use"), icfg.get("rembg_fallback_model", "u2net")
+    )
+    ids = [product] if product else images.products_to_clean(con, redo)
+    if not ids:
+        console.print("Nothing to clean. Run `lister group` first (or use --redo).")
+        con.close()
+        return
+    results = []
+    try:
+        for i, pid in enumerate(ids, start=1):
+            with console.status(f"Cleaning {pid} ({i}/{len(ids)})..."):
+                results.append(images.clean_product(con, pid, cfg["paths"]["output"], cfg, remover))
+    finally:
+        remover.close()
+        con.close()
+
+    table = Table(title=f"lister clean: {sum(r.ok for r in results)}/{len(results)} cleaned")
+    for col in ("Product", "Result", "Photos", "Main photo from", "Seconds"):
+        table.add_column(col)
+    for r in results:
+        status = "[green]ok[/green]" if r.ok else f"[red]{r.error[:60]}[/red]"
+        table.add_row(r.product_id, status, str(r.photos), r.main_source, f"{r.seconds:.1f}")
+    console.print(table)
+    ok = [r.seconds for r in results if r.ok]
+    if ok:
+        console.print(
+            f"Average {sum(ok) / len(ok):.1f} s per product (includes model load on the first)."
+        )
+    for r in results:
+        for note in r.notes:
+            console.print(f"[yellow]{r.product_id}: {note}[/yellow]")
+
+
+@app.command()
 def benchmark(
     photos_per_product: int = typer.Option(5, help="Assumed photos per product for the estimate."),
 ) -> None:

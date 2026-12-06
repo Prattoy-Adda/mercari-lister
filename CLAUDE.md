@@ -85,6 +85,9 @@ for cp312 with a macOS version <= 13.
 - `src/lister/gemini.py`: Gemini client (timeout, retry on 429/5xx, rpm/day limits, call log)
 - `src/lister/group.py`: `lister group` (subfolders > NEXT separator card > time gap > CLIP,
   Gemini only for borderline CLIP scores); copies originals to output/<id>/originals/
+- `src/lister/images.py`: `lister clean` (main photo = sharpness + fill score; rembg on
+  white with shadow, one session at a time; others gentle fix + pad; photos/01.jpg..,
+  01_original.jpg kept for the review page; status grouped -> cleaned / clean_failed)
 - `src/lister/benchmark.py`: `lister benchmark` (temp db; one real Gemini call)
 
 Models are cached in `data/models` (fastembed CLIP) and `~/.rembg` (rembg).
