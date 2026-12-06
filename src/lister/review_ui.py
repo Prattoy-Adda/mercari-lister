@@ -7,13 +7,16 @@ switched off before gradio is imported.
 # No `from __future__ import annotations`: Gradio reads the gr.SelectData hint at runtime.
 import html
 import os
+import socket
 import sqlite3
-from collections.abc import Iterator
+import subprocess
+import webbrowser
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from lister import db, review
+from lister import db, platform_info, review
 from lister.describe import CONDITIONS, TITLE_MAX
 
 os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
@@ -475,8 +478,11 @@ def launch(
     block: bool = True,
     site=None,
     session=None,
+    open_with: Callable[[str], Any] | None = None,
 ):
-    """Serve the review page on 127.0.0.1 only. Returns the app when `block` is False."""
+    """Serve the review page on 127.0.0.1 only. Returns the app when `block` is False.
+
+    `open_with(url)` is called once the server is up (e.g. open_in_chrome)."""
     app = build_app(cfg, db_path, site=site, session=session)
     app.queue(default_concurrency_limit=1)  # one change at a time: no racing edits
     app.launch(
@@ -488,7 +494,43 @@ def launch(
         ssr_mode=False,
         head=SHORTCUTS_JS,
         css=CSS,
-        prevent_thread_lock=not block,
-        quiet=not block,
+        prevent_thread_lock=True,
+        quiet=True,  # no "set share=True for a public link" hint: this page stays local
     )
+    if open_with is not None:
+        open_with(url_for(port))
+    if block:
+        app.block_thread()
     return app
+
+
+def url_for(port: int = PORT) -> str:
+    return f"http://{HOST}:{port}/"
+
+
+def is_serving(port: int = PORT) -> bool:
+    """Is something already listening on 127.0.0.1:<port> (e.g. a review page from earlier)?"""
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        return s.connect_ex((HOST, port)) == 0
+
+
+def open_in_chrome(url: str) -> str:
+    """Open `url` in the owner's normal Google Chrome (not the posting profile).
+    Falls back to the default browser. Returns which one was used."""
+    from lister.doctor import find_chrome
+
+    try:
+        if platform_info.IS_MACOS:
+            r = subprocess.run(["open", "-a", "Google Chrome", url], capture_output=True)
+            if r.returncode == 0:
+                return "Google Chrome"
+        else:
+            chrome = find_chrome()
+            if chrome:
+                subprocess.Popen([str(chrome), url])
+                return "Google Chrome"
+    except OSError:
+        pass
+    webbrowser.open(url)
+    return "default browser (Google Chrome not found)"

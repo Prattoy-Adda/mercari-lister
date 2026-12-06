@@ -301,13 +301,56 @@ def _print_prepare_summary(s, log_path) -> None:
 
 @app.command()
 def review(
-    browser: bool = typer.Option(True, "--browser/--no-browser", help="Open the page."),
+    browser: bool = typer.Option(
+        True, "--browser/--no-browser", help="Open the page in the default browser."
+    ),
+    chrome: bool = typer.Option(False, "--chrome", help="Open the page in Google Chrome."),
 ) -> None:
     """Check, fix and approve listings on http://127.0.0.1:7860 (this computer only)."""
     from lister import config, review_ui
 
-    console.print(f"Review page: http://{review_ui.HOST}:{review_ui.PORT}  (Ctrl+C to stop)")
-    review_ui.launch(load_config(), config.DB_PATH, open_browser=browser)
+    url = review_ui.url_for()
+    if review_ui.is_serving():
+        # Already running (e.g. a second double-click on the launcher): just show it.
+        console.print(f"The review page is already running at {url}")
+        if chrome or browser:
+            used = review_ui.open_in_chrome(url) if chrome else None
+            if used is None:
+                import webbrowser
+
+                webbrowser.open(url)
+        return
+    console.print(f"Review page: {url}  (close this window or press Ctrl+C to stop)")
+
+    def opened(u: str) -> None:
+        console.print(f"Opened in {review_ui.open_in_chrome(u)}.")
+
+    review_ui.launch(
+        load_config(),
+        config.DB_PATH,
+        open_browser=browser and not chrome,
+        open_with=opened if chrome else None,
+    )
+
+
+@app.command()
+def launcher() -> None:
+    """Put a 'Mercari Lister' icon on the Desktop that opens the review page in Chrome."""
+    from lister import launcher as lnch
+
+    try:
+        path = lnch.install()
+    except RuntimeError as e:
+        console.print(f"[yellow]{e}[/yellow]")
+        raise typer.Exit(1) from e
+    console.print(f"Created {path}")
+    if path.suffix == ".command":
+        console.print(
+            "First time: right-click it > Open (macOS asks once). It opens in Terminal; "
+            "close that window to stop the review page."
+        )
+    else:
+        console.print("Double-click it to open the review page. Close its window to stop.")
 
 
 @app.command()

@@ -26,9 +26,10 @@ Developed on a Windows 11 laptop; runs in production on a 2017 Intel iMac
   `uv.lock` is committed.
 - `.gitattributes` keeps LF endings for `.py`, `.sh`, `.command`; `.gitignore`
   covers `data/`, `logs/`, `config.local.yaml`, `.venv/`.
-- macOS-only parts (launchd schedule, `.command` launcher, Keychain setup) must
-  skip cleanly on Windows with a clear message: use
-  `lister.platform_info.require_macos()`.
+- macOS-only parts (launchd schedule, Keychain setup) must skip cleanly on
+  Windows with a clear message: use `lister.platform_info.require_macos()`.
+  `lister launcher` writes `Mercari Lister.command` on macOS and
+  `Mercari Lister.bat` on Windows (Desktop; runs `lister review --chrome`).
 - `scripts/update_imac.sh` runs `git pull`, `uv sync`, `uv run lister doctor`.
 - `tests/fixtures/fake_sell.html` is a fake Mercari sell page so the Phase 6
   form filler can be tested on Windows. **Never open the real Mercari site from
@@ -115,6 +116,8 @@ for cp312 with a macOS version <= 13.
   open mercari.com on Windows. No automation-hiding flags. Login by hand only.
 - `src/lister/mercari_selectors.py`: every Mercari page selector (UNVERIFIED until checked
   with `lister post --snapshot` on the iMac). Tests use tests/fake_site.py + fake_sell.html.
+- `src/lister/launcher.py`: `lister launcher` (Desktop .command / .bat with the project and
+  uv folders written in; Windows Desktop read from the registry for OneDrive)
 - `src/lister/benchmark.py`: `lister benchmark` (temp db; one real Gemini call)
 
 Models are cached in `data/models` (fastembed CLIP) and `~/.rembg` (rembg).
@@ -128,6 +131,7 @@ uv run lister set-key   # store the Gemini key
 uv run lister prepare   # group -> clean -> describe the whole inbox (safe to rerun)
 uv run lister schedule on   # iMac: run prepare every night at 02:00
 uv run lister review    # review page on http://127.0.0.1:7860
+uv run lister launcher  # Desktop icon that opens the review page in Chrome
 uv run lister post --login     # iMac, once: log in to Mercari by hand in Chrome
 uv run lister post --snapshot  # iMac: save the sell page HTML to logs/ to fix selectors
 uv run lister post             # fill the next approved product; you press 出品する
