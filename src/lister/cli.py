@@ -310,6 +310,82 @@ def review(
     review_ui.launch(load_config(), config.DB_PATH, open_browser=browser)
 
 
+@app.command()
+def post(
+    login: bool = typer.Option(False, "--login", help="Open Mercari in Chrome to log in by hand."),
+    snapshot: bool = typer.Option(
+        False, "--snapshot", help="Save the sell page HTML + screenshot to logs/ (no filling)."
+    ),
+    mark_posted: str = typer.Option(None, "--mark-posted", help="Mark this product posted."),
+    url: str = typer.Option(None, "--url", help="Item URL for --mark-posted."),
+    cancel: bool = typer.Option(False, "--cancel", help="Put the product being filled back."),
+) -> None:
+    """Fill the Mercari sell form for the next approved product. You press 出品する."""
+    import time
+
+    from lister import db
+    from lister import post as pst
+    from lister.review import ReviewError
+
+    cfg = load_config()
+    con = db.connect()
+    try:
+        if mark_posted:
+            try:
+                dst = pst.mark_posted(con, cfg, mark_posted, url)
+            except ReviewError as e:
+                console.print(f"[red]{e}[/red]")
+                raise typer.Exit(1) from e
+            console.print(f"Marked {mark_posted} posted; folder moved to {dst}")
+            return
+        if cancel:
+            console.print(pst.cancel_fill(con))
+            return
+        session = pst.PostSession(cfg)
+        try:
+            if login:
+                console.print(pst.open_login(session))
+                typer.prompt(
+                    "Press Enter here when you are logged in", default="", show_default=False
+                )
+                return
+            if snapshot:
+                html, png = pst.snapshot(session)
+                console.print(f"Saved {html}\n      {png}")
+                return
+            res = pst.fill_next(con, cfg, session)
+            style = "green" if res.ok else "red"
+            console.print(f"[{style}]{res.message}[/{style}]")
+            if not res.ok:
+                raise typer.Exit(1)
+            console.print(
+                "Waiting for 出品する (Ctrl+C to stop waiting; the product stays 'filling')."
+            )
+            try:
+                while True:
+                    done = pst.check_done(con, cfg, session)
+                    if done:
+                        console.print(f"[green]{done}[/green]")
+                        return
+                    if pst.filling_product(con) is None:
+                        console.print("The product is no longer being filled.")
+                        return
+                    time.sleep(3)
+            except KeyboardInterrupt:
+                console.print(
+                    "Stopped waiting. Later: `lister post --mark-posted ID --url ...` "
+                    "or `lister post --cancel`."
+                )
+        except pst.RefusedHere as e:
+            console.print(f"[yellow]{e}[/yellow]")
+            raise typer.Exit(1) from e
+        finally:
+            if login or snapshot:
+                session.close()
+    finally:
+        con.close()
+
+
 class ScheduleAction(StrEnum):
     on = "on"
     off = "off"

@@ -71,7 +71,7 @@ def test_load_approve_and_counters(shop):
     assert names(item.photos) == ["01.jpg", "02.jpg", "03.jpg", "04.jpg"]
     assert item.price_low == 90000 and item.price_high == 120000 and item.sources == []
     assert review.counters(con) == {
-        "grouped": 0, "ready": 3, "approved": 0, "posted_today": 0, "failed": 0,
+        "grouped": 0, "ready": 3, "approved": 0, "filling": 0, "posted_today": 0, "failed": 0,
     }  # fmt: skip
 
     assert review.approve(con, out, ids[0], {**FIELDS, "title_ja": "あ" * 41}, item.photos)

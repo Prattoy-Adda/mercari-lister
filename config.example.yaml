@@ -67,7 +67,7 @@ product_types: []             # PLACEHOLDER
 # TODO: still to decide. Fill these in before using `lister post` (Phase 6).
 shipping:
   who_pays: null              # PLACEHOLDER, e.g. 送料込み(出品者負担) or 着払い(購入者負担)
-  method: null                # PLACEHOLDER, e.g. らくらくメルカリ便
+  method: null                # PLACEHOLDER, e.g. らくらくメルカリ便 > ネコポス (" > " = next choice)
   days_to_ship: null          # PLACEHOLDER, e.g. 1~2日で発送
   ship_from_prefecture: null  # PLACEHOLDER, e.g. 東京都
 
@@ -81,6 +81,8 @@ schedule:                     # `lister schedule on` (iMac only): nightly `liste
 posting:
   daily_fill_cap: 5           # start at 5 to 10; raise slowly only if the account stays healthy
   hard_max_fills_per_day: 10  # code refuses more than this regardless of the cap above
+  step_delay_seconds: 1.5     # calm, fixed pause between form fields
+  find_timeout_seconds: 15    # wait this long for a page element, then stop with a screenshot
 
 doctor:
   min_free_disk_gb: 5

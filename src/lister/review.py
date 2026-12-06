@@ -72,6 +72,7 @@ def counters(con: sqlite3.Connection) -> dict[str, int]:
         "grouped": rows.get("grouped", 0) + rows.get("cleaned", 0),
         "ready": rows.get("ready_for_review", 0),
         "approved": rows.get("approved", 0),
+        "filling": rows.get("filling", 0),
         "posted_today": posted_today,
         "failed": rows.get("clean_failed", 0) + rows.get("describe_failed", 0),
     }

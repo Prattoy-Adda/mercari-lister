@@ -63,6 +63,8 @@ def _counters_md(c: dict[str, int]) -> str:
         f"**Grouped** {c['grouped']} &nbsp;·&nbsp; **Ready** {c['ready']} &nbsp;·&nbsp; "
         f"**Approved** {c['approved']} &nbsp;·&nbsp; **Posted today** {c['posted_today']}"
     )
+    if c.get("filling"):
+        md += f" &nbsp;·&nbsp; **Filling** {c['filling']}"
     if c["failed"]:
         md += f" &nbsp;·&nbsp; <small>failed {c['failed']}</small>"
     return md
@@ -89,8 +91,14 @@ def _gallery(photos: list[str]) -> list[tuple[str, str]]:
     return out
 
 
-def build_app(cfg: dict[str, Any], db_path: Path):
+def build_app(cfg: dict[str, Any], db_path: Path, site=None, session=None):
+    """`site` / `session` let tests point the Post section at the fake sell page."""
     import gradio as gr
+
+    from lister import post
+    from lister.mercari_selectors import MERCARI
+
+    session = session or post.PostSession(cfg, site or MERCARI)
 
     output: Path = cfg["paths"]["output"]
 
@@ -163,6 +171,20 @@ def build_app(cfg: dict[str, Any], db_path: Path):
             split_b = gr.Button(CONFIRM["split"])
             delete_b = gr.Button(CONFIRM["delete"], variant="stop")
         gr.Markdown("<small>Ctrl/⌘+Enter approve · Ctrl/⌘+→ skip</small>")
+
+        with gr.Group():
+            gr.Markdown("### Post to Mercari (one form at a time; you press 出品する)")
+            post_md = gr.Markdown(elem_id="post-note")
+            with gr.Row():
+                login_b = gr.Button("Open Chrome to log in")
+                fill_b = gr.Button("Fill next", variant="primary", elem_id="fill-btn")
+                cancel_b = gr.Button("Cancel fill")
+            with gr.Row():
+                url_box = gr.Textbox(
+                    label="Item URL (optional, for Mark posted)", scale=3, max_lines=1
+                )
+                mark_b = gr.Button("Mark posted", scale=1)
+        post_timer = gr.Timer(3)
 
         field_inputs = [title, desc, category, condition, price]
         view = [
@@ -381,6 +403,67 @@ def build_app(cfg: dict[str, Any], db_path: Path):
             btn.click(
                 confirmed(action), [pid_s, photos_s, confirm_s, split_pick, *field_inputs], view
             )
+
+        # ---- posting ----
+        def post_note(extra: str = ""):
+            with connect() as con:
+                c = review.counters(con)
+                done, cap = post.fills_today(con), post.daily_cap(cfg)
+                busy = post.filling_product(con)
+            line = f"Fills today {done}/{cap}" + (f" · filling **{busy}**" if busy else "")
+            note = f"{extra}\n\n{line}" if extra else line
+            return note, _counters_md(c)
+
+        def do_login():
+            try:
+                return post_note(post.open_login(session))
+            except Exception as e:  # noqa: BLE001 - e.g. RefusedHere on Windows, no Chrome
+                return post_note(f"**{e}**")
+
+        def do_fill():
+            with connect() as con:
+                res = post.fill_next(con, cfg, session)
+            if res.ok:
+                msg = f"**{res.message}**"
+            else:
+                msg = f"**Not filled:** {res.message}"
+            return post_note(msg)
+
+        def do_mark(url, pid):
+            with connect() as con:
+                target = post.filling_product(con)
+                if target is None and pid:
+                    row = con.execute("select status from products where id=?", (pid,)).fetchone()
+                    target = pid if row and row[0] == "approved" else None
+                if target is None:
+                    return post_note("**Nothing to mark:** no product is being filled.")
+                try:
+                    dst = post.mark_posted(con, cfg, target, (url or "").strip() or None)
+                except review.ReviewError as e:
+                    return post_note(f"**{e}**")
+            return post_note(f"Marked {target} posted; folder moved to {dst}.")
+
+        def do_cancel():
+            with connect() as con:
+                return post_note(post.cancel_fill(con))
+
+        def tick():
+            with connect() as con:
+                if post.filling_product(con) is None:
+                    return gr.update(), gr.update()
+                try:
+                    done = post.check_done(con, cfg, session)
+                except Exception as e:  # noqa: BLE001 - keep the page alive
+                    return post_note(f"**Could not file the posted product:** {e}")
+            return post_note(done) if done else (gr.update(), gr.update())
+
+        post_out = [post_md, counters_md]
+        app.load(lambda: post_note(), None, post_out)
+        login_b.click(do_login, None, post_out)
+        fill_b.click(do_fill, None, post_out)
+        mark_b.click(do_mark, [url_box, pid_s], post_out)
+        cancel_b.click(do_cancel, None, post_out)
+        post_timer.tick(tick, None, post_out, concurrency_id="post-timer", show_progress="hidden")
     return app
 
 
@@ -390,9 +473,11 @@ def launch(
     open_browser: bool = True,
     port: int = PORT,
     block: bool = True,
+    site=None,
+    session=None,
 ):
     """Serve the review page on 127.0.0.1 only. Returns the app when `block` is False."""
-    app = build_app(cfg, db_path)
+    app = build_app(cfg, db_path, site=site, session=session)
     app.queue(default_concurrency_limit=1)  # one change at a time: no racing edits
     app.launch(
         server_name=HOST,

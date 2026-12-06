@@ -105,6 +105,16 @@ for cp312 with a macOS version <= 13.
 - `src/lister/review_ui.py`: `lister review` Gradio page. Binds 127.0.0.1:7860 only, never
   shared, analytics off, no gallery share button. Ctrl/⌘+Enter approve, Ctrl/⌘+→ skip.
   No `from __future__ import annotations` there (Gradio reads gr.SelectData at runtime)
+- `src/lister/post.py`: `lister post` + the review page's Post section. Fills ONE approved
+  product (oldest first) in a visible Chrome with its own profile (paths.chrome_profile):
+  photos in order, category, condition, title, description, shipping from config, price, with
+  fixed pauses; scrolls 出品する into view and never clicks it. Status `filling` until the
+  item page / complete page is seen (or Mark posted), then `posted` + posted_at + item_url and
+  output/<id> moves to posted/<id>. Cap min(posting.daily_fill_cap, 10) fills/day (`fills`
+  table). Missing element -> stop + screenshot in logs/, product back to approved. Refuses to
+  open mercari.com on Windows. No automation-hiding flags. Login by hand only.
+- `src/lister/mercari_selectors.py`: every Mercari page selector (UNVERIFIED until checked
+  with `lister post --snapshot` on the iMac). Tests use tests/fake_site.py + fake_sell.html.
 - `src/lister/benchmark.py`: `lister benchmark` (temp db; one real Gemini call)
 
 Models are cached in `data/models` (fastembed CLIP) and `~/.rembg` (rembg).
@@ -118,6 +128,9 @@ uv run lister set-key   # store the Gemini key
 uv run lister prepare   # group -> clean -> describe the whole inbox (safe to rerun)
 uv run lister schedule on   # iMac: run prepare every night at 02:00
 uv run lister review    # review page on http://127.0.0.1:7860
+uv run lister post --login     # iMac, once: log in to Mercari by hand in Chrome
+uv run lister post --snapshot  # iMac: save the sell page HTML to logs/ to fix selectors
+uv run lister post             # fill the next approved product; you press 出品する
 uv run pytest           # tests
 uv run ruff check . && uv run ruff format .
 ```

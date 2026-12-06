@@ -6,26 +6,33 @@
 <style>
   body { font-family: sans-serif; max-width: 640px; margin: 2em auto; }
   .banner { background: #fee; border: 2px solid #c00; padding: .5em; font-weight: bold; }
-  label { display: block; margin-top: 1em; font-weight: bold; }
+  label, .label { display: block; margin-top: 1em; font-weight: bold; }
   input, textarea, select { width: 100%; box-sizing: border-box; }
-  #submit-button { margin-top: 2em; padding: 1em; width: 100%; background: #c00; color: #fff; }
+  .picker { border: 1px solid #999; padding: .5em; margin: .3em 0; }
+  .picker button { display: block; width: 100%; text-align: left; margin: 2px 0; }
+  #photo-list img { width: 60px; height: 60px; object-fit: cover; margin: 2px; }
+  #submit-button { margin-top: 60em; padding: 1em; width: 100%; background: #c00; color: #fff; }
 </style>
 </head>
 <body>
 <!--
   A local stand-in for the Mercari sell page, so the Phase 6 form filler
   (lister post) can be developed and tested on the Windows laptop without
-  ever visiting Mercari. Field structure is approximate. Real selectors live
-  in src/lister/mercari_selectors.py; tests map them to the ids below.
+  ever visiting Mercari. Field structure is approximate: it has one widget of
+  every kind the filler supports (text, native select, click-through picker,
+  file upload). Real selectors live in src/lister/mercari_selectors.py;
+  tests/fake_site.py maps the same fields to the ids below.
 -->
 <p class="banner">TEST FIXTURE: this is not Mercari. Nothing is posted anywhere.</p>
 <form id="sell-form" onsubmit="event.preventDefault(); done();">
   <label for="photo-input">出品画像 (最大20枚)</label>
   <input id="photo-input" type="file" accept="image/*" multiple>
   <div id="photo-count">0 枚</div>
+  <div id="photo-list"></div>
 
-  <label for="category">カテゴリー</label>
-  <input id="category" type="text" placeholder="例: レディース > トップス > Tシャツ">
+  <span class="label">カテゴリー</span>
+  <button id="category" type="button" data-picker="category">選択してください</button>
+  <div id="category-picker" class="picker" hidden></div>
 
   <label for="condition">商品の状態</label>
   <select id="condition">
@@ -51,13 +58,9 @@
     <option>着払い(購入者負担)</option>
   </select>
 
-  <label for="shipping-method">配送の方法</label>
-  <select id="shipping-method">
-    <option value="">選択してください</option>
-    <option>らくらくメルカリ便</option>
-    <option>ゆうゆうメルカリ便</option>
-    <option>未定</option>
-  </select>
+  <span class="label">配送の方法</span>
+  <button id="shipping-method" type="button" data-picker="shipping">選択してください</button>
+  <div id="shipping-picker" class="picker" hidden></div>
 
   <label for="ship-from">発送元の地域</label>
   <select id="ship-from">
@@ -83,8 +86,56 @@
   <a id="item-link" href="#item/m00000000000">商品ページを見る</a>
 </div>
 <script>
+  const TREES = {
+    category: {
+      "エンタメ/ホビー": {"フィギュア": ["アニメ/ゲーム", "特撮"], "本": ["漫画", "文学/小説"]},
+      "スマホ・タブレット・パソコン": {"スマートフォン/携帯電話": ["スマートフォン本体"]},
+      "おもちゃ・ホビー・グッズ": {"その他": []},
+    },
+    shipping: {
+      "らくらくメルカリ便": ["ネコポス", "宅急便コンパクト", "宅急便"],
+      "ゆうゆうメルカリ便": ["ゆうパケット", "ゆうパック"],
+      "未定": [],
+    },
+  };
+  function showLevel(name, node, path) {
+    const box = document.getElementById(name + "-picker");
+    box.innerHTML = "";
+    const keys = Array.isArray(node) ? node : Object.keys(node);
+    for (const key of keys) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = key;
+      const child = Array.isArray(node) ? null : node[key];
+      const leaf = !child || (Array.isArray(child) ? child.length === 0 : Object.keys(child).length === 0);
+      b.onclick = () => {
+        const p = path.concat([key]);
+        if (leaf) {
+          box.hidden = true;
+          const opener = document.querySelector('[data-picker="' + name + '"]');
+          opener.textContent = p.join(" > ");
+          opener.dataset.value = p.join(" > ");
+        } else {
+          setTimeout(() => showLevel(name, child, p), 150);  // like a page change
+        }
+      };
+      box.appendChild(b);
+    }
+    box.hidden = false;
+  }
+  for (const opener of document.querySelectorAll("[data-picker]")) {
+    opener.addEventListener("click", () => showLevel(opener.dataset.picker, TREES[opener.dataset.picker], []));
+  }
   document.getElementById("photo-input").addEventListener("change", (e) => {
-    document.getElementById("photo-count").textContent = e.target.files.length + " 枚";
+    const list = document.getElementById("photo-list");
+    for (const f of e.target.files) {
+      const img = document.createElement("img");
+      img.alt = f.name;
+      img.dataset.name = f.name;
+      img.src = URL.createObjectURL(f);
+      list.appendChild(img);
+    }
+    document.getElementById("photo-count").textContent = list.children.length + " 枚";
   });
   function done() {
     document.getElementById("sell-form").hidden = true;

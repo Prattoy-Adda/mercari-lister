@@ -69,8 +69,17 @@ def _migrate(con: sqlite3.Connection) -> None:
         con.execute("alter table products add column attempts integer not null default 0")
     if "reviewed_at" not in cols:  # set by `lister review` on approve
         con.execute("alter table products add column reviewed_at text")
-    if "posted_at" not in cols:  # set by the Phase 6 poster
+    if "posted_at" not in cols:  # set by `lister post` / Mark posted
         con.execute("alter table products add column posted_at text")
+    if "item_url" not in cols:  # the Mercari item page after posting
+        con.execute("alter table products add column item_url text")
+    con.execute(
+        "create table if not exists fills ("
+        " id integer primary key autoincrement,"
+        " product_id text not null references products(id),"
+        " started_at text not null,"
+        " result text not null)"  # filling, filled, stopped: <field>, posted, cancelled, ...
+    )
     con.commit()
 
 
