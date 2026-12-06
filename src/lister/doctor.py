@@ -142,6 +142,28 @@ def check_folders(cfg: dict[str, Any]) -> Check:
     return Check("Photo folders", PASS, str(paths.get("inbox", "?")).rsplit(os.sep, 1)[0])
 
 
+def check_state(db_path: Path | None = None, logs_dir: Path | None = None) -> Check:
+    """data/app.db opens with SQLite and logs/ is writable."""
+    import sqlite3
+
+    from lister import config
+
+    db_path = db_path or config.DB_PATH
+    logs_dir = logs_dir or config.LOGS_DIR
+    try:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(db_path) as con:
+            con.execute("select 1")
+        probe = logs_dir / ".write-test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+    except Exception as e:  # noqa: BLE001
+        return Check("State (db, logs)", FAIL, f"{type(e).__name__}: {e}")
+    detail = f"{db_path.parent.name}/{db_path.name}, {logs_dir.name}/"
+    return Check("State (db, logs)", PASS, detail)
+
+
 def check_config(cfg: dict[str, Any]) -> Check:
     src: Path = cfg["_source"]
     if src.name == "config.example.yaml":
@@ -160,4 +182,5 @@ def run_checks(cfg: dict[str, Any]) -> list[Check]:
         check_disk(cfg),
         check_ram(cfg),
         check_folders(cfg),
+        check_state(),
     ]

@@ -123,3 +123,10 @@ def test_fake_sell_page_has_form_fields():
         "submit-button",
     ]:
         assert needed in ids
+
+
+def test_state_check_creates_db_and_logs(tmp_path):
+    check = doctor.check_state(tmp_path / "data" / "app.db", tmp_path / "logs")
+    assert check.status == doctor.PASS
+    assert (tmp_path / "data" / "app.db").exists()
+    assert (tmp_path / "logs").is_dir()

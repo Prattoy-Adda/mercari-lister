@@ -50,6 +50,7 @@ are pinned to the last release with macOS x86_64 (<= macOS 13) wheels:
 | Package | Pin | Why |
 |---|---|---|
 | onnxruntime | ==1.23.2 | newer releases are Apple Silicon only on macOS |
+| rembg | ==2.0.89 | verified to run a real background removal on onnxruntime 1.23.2 |
 | numba / llvmlite | ==0.62.1 / ==0.45.1 | via rembg -> pymatting; newer are arm64 only |
 | cryptography | <=48.0.1 | newer are arm64 only on macOS |
 
@@ -77,7 +78,8 @@ for cp312 with a macOS version <= 13.
 - `src/lister/cli.py`: typer app (`lister ...`)
 - `src/lister/config.py`: config loading, project paths
 - `src/lister/keystore.py`: Gemini key in the OS keyring
-- `src/lister/doctor.py`: `lister doctor` checks
+- `src/lister/doctor.py`: `lister doctor` checks (Python, config, package imports, key,
+  Gemini ping, Chrome, disk, RAM, photo folders, data/app.db + logs/)
 - `src/lister/platform_info.py`: OS helpers, `require_macos()`
 
 ## Commands

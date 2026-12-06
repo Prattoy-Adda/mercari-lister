@@ -22,7 +22,7 @@ dependencies = [
     # required-environments (below) forces a version with macOS x86_64
     # wheels; see CLAUDE.md "Pinned for the Intel Mac".
     "onnxruntime==1.23.2",
-    "rembg",
+    "rembg==2.0.89",  # verified with onnxruntime 1.23.2
     "fastembed",
     "gradio",
     "selenium>=4.20",
