@@ -97,6 +97,14 @@ for cp312 with a macOS version <= 13.
   stops cleanly on DailyLimitReached; logs to logs/prepare-YYYYMMDD.log; lock in data/
 - `src/lister/schedule.py`: `lister schedule on|off|status` (launchd LaunchAgent, 02:00,
   runs .venv python -m lister.cli prepare; macOS only)
+- `src/lister/review.py`: review logic, no Gradio (counters, queue, validate, save/approve,
+  photo order, cleaned/original photo 1, regenerate with cached research = 1 call,
+  merge into previous, split into a new `grouped` product, delete). listing.json is the
+  hand-off to Phase 6: `photos` is the final order. Statuses added: approved, deleted,
+  merged (rows are kept so prepare never re-imports those photos)
+- `src/lister/review_ui.py`: `lister review` Gradio page. Binds 127.0.0.1:7860 only, never
+  shared, analytics off, no gallery share button. Ctrl/⌘+Enter approve, Ctrl/⌘+→ skip.
+  No `from __future__ import annotations` there (Gradio reads gr.SelectData at runtime)
 - `src/lister/benchmark.py`: `lister benchmark` (temp db; one real Gemini call)
 
 Models are cached in `data/models` (fastembed CLIP) and `~/.rembg` (rembg).
@@ -109,6 +117,7 @@ uv run lister doctor    # check this machine
 uv run lister set-key   # store the Gemini key
 uv run lister prepare   # group -> clean -> describe the whole inbox (safe to rerun)
 uv run lister schedule on   # iMac: run prepare every night at 02:00
+uv run lister review    # review page on http://127.0.0.1:7860
 uv run pytest           # tests
 uv run ruff check . && uv run ruff format .
 ```

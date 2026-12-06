@@ -67,6 +67,10 @@ def _migrate(con: sqlite3.Connection) -> None:
         con.execute("alter table products add column error text")
     if "attempts" not in cols:  # failed tries at the current stage
         con.execute("alter table products add column attempts integer not null default 0")
+    if "reviewed_at" not in cols:  # set by `lister review` on approve
+        con.execute("alter table products add column reviewed_at text")
+    if "posted_at" not in cols:  # set by the Phase 6 poster
+        con.execute("alter table products add column posted_at text")
     con.commit()
 
 

@@ -299,6 +299,17 @@ def _print_prepare_summary(s, log_path) -> None:
     console.print(f"Log: {log_path}")
 
 
+@app.command()
+def review(
+    browser: bool = typer.Option(True, "--browser/--no-browser", help="Open the page."),
+) -> None:
+    """Check, fix and approve listings on http://127.0.0.1:7860 (this computer only)."""
+    from lister import config, review_ui
+
+    console.print(f"Review page: http://{review_ui.HOST}:{review_ui.PORT}  (Ctrl+C to stop)")
+    review_ui.launch(load_config(), config.DB_PATH, open_browser=browser)
+
+
 class ScheduleAction(StrEnum):
     on = "on"
     off = "off"
