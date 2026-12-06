@@ -41,8 +41,12 @@ def make_client(cfg: dict[str, Any]):
     return genai.Client(api_key=key, http_options=types.HttpOptions(timeout=timeout_ms))
 
 
-class GeminiSameProduct:
-    """Asks Gemini whether two neighbouring photos show the same product. Logs each call."""
+class DailyLimitReached(RuntimeError):
+    pass
+
+
+class GeminiCaller:
+    """Shared Gemini access: requests-per-minute pacing, daily cap, retries, call log."""
 
     def __init__(self, cfg: dict[str, Any], con: sqlite3.Connection, client: Any = None):
         g = cfg.get("gemini", {})
@@ -54,45 +58,56 @@ class GeminiSameProduct:
         self.calls = 0
         self._last = 0.0
 
-    def __call__(self, a: Image.Image, b: Image.Image) -> bool:
-        from google.genai import types
+    def generate(self, contents: Any, kind: str, config: Any = None, retries: int = 2):
+        """generate_content with backoff on 429/5xx. Every attempt is logged as one call."""
+        for attempt in range(retries + 1):
+            if db.gemini_calls_today(self.con) >= self.per_day:
+                raise DailyLimitReached("Gemini daily request limit reached")
+            wait = self._last + self.min_interval - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            self._last = time.monotonic()
+            self.calls += 1
+            ok = False
+            try:
+                kwargs = {"model": self.model, "contents": contents}
+                if config is not None:
+                    kwargs["config"] = config
+                resp = self.client.models.generate_content(**kwargs)
+                ok = True
+                return resp
+            except Exception as e:
+                if attempt >= retries or not _retryable(e):
+                    raise
+                time.sleep(5 * 2**attempt)
+            finally:
+                db.log_gemini_call(self.con, kind, self.model, ok)
+                self.con.commit()
+        raise AssertionError("unreachable")
 
-        if db.gemini_calls_today(self.con) >= self.per_day:
-            raise RuntimeError("Gemini daily request limit reached")
-        wait = self._last + self.min_interval - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
-        self._last = time.monotonic()
-        self.calls += 1
-        parts = [
-            types.Part.from_bytes(data=thumbnail_bytes(a), mime_type="image/jpeg"),
-            types.Part.from_bytes(data=thumbnail_bytes(b), mime_type="image/jpeg"),
-            SAME_PRODUCT_PROMPT,
-        ]
-        resp = generate_with_retry(self.client, self.model, parts, self.con, "same_product")
+
+def image_part(img: Image.Image, size: int = 384):
+    from google.genai import types
+
+    return types.Part.from_bytes(data=thumbnail_bytes(img, size), mime_type="image/jpeg")
+
+
+class GeminiSameProduct:
+    """Asks Gemini whether two neighbouring photos show the same product."""
+
+    def __init__(self, cfg: dict[str, Any], con: sqlite3.Connection, client: Any = None):
+        self.caller = GeminiCaller(cfg, con, client)
+
+    @property
+    def calls(self) -> int:
+        return self.caller.calls
+
+    def __call__(self, a: Image.Image, b: Image.Image) -> bool:
+        parts = [image_part(a), image_part(b), SAME_PRODUCT_PROMPT]
+        resp = self.caller.generate(parts, "same_product")
         return (resp.text or "").strip().lower().startswith("y")
 
 
 def _retryable(exc: Exception) -> bool:
     code = getattr(exc, "code", None)
     return code == 429 or (isinstance(code, int) and 500 <= code < 600)
-
-
-def generate_with_retry(
-    client: Any, model: str, contents: Any, con: sqlite3.Connection, kind: str, retries: int = 2
-):
-    """generate_content with backoff on 429/5xx. Every attempt is logged as one call."""
-    for attempt in range(retries + 1):
-        ok = False
-        try:
-            resp = client.models.generate_content(model=model, contents=contents)
-            ok = True
-            return resp
-        except Exception as e:
-            if attempt >= retries or not _retryable(e):
-                raise
-            time.sleep(5 * 2**attempt)
-        finally:
-            db.log_gemini_call(con, kind, model, ok)
-            con.commit()
-    raise AssertionError("unreachable")

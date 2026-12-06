@@ -13,10 +13,16 @@ gemini:
   # A Flash model your key can use on the free tier (checked 2026-12-06).
   # If doctor's Gemini call fails with 404, pick another Flash model from AI Studio.
   model: gemini-3.5-flash
-  timeout_seconds: 60
+  timeout_seconds: 180          # research answers can take over a minute
   # Free-tier limits; check AI Studio for your project's current numbers.
-  requests_per_minute: 10
-  requests_per_day: 250
+  # Measured for gemini-3.5-flash in Dec 2026: about 5 per minute, 20 per day.
+  requests_per_minute: 5
+  requests_per_day: 20
+  # Price research with Google Search grounding. Not included in the free tier for
+  # Gemini 3 models (refused with 429), so off by default: Gemini estimates from its
+  # own knowledge and listing.json has no source URLs. Turn on with a paid key; if
+  # refused anyway, describe falls back to the estimate.
+  price_search: false
 
 grouping:
   time_gap_seconds: 90        # split products when photos are further apart than this

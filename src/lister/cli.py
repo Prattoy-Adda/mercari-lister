@@ -145,6 +145,60 @@ def clean(
 
 
 @app.command()
+def describe(
+    product: str = typer.Option(None, help="Describe only this product id."),
+    redo: bool = typer.Option(False, "--redo", help="Also redo products already described."),
+    show: bool = typer.Option(True, help="Print each listing.json (research text shortened)."),
+) -> None:
+    """Gemini researches prices (Google Search) and writes the listing JSON."""
+    import json
+
+    from lister import db
+    from lister import describe as desc
+    from lister.gemini import DailyLimitReached, GeminiCaller
+
+    cfg = load_config()
+    con = db.connect()
+    try:
+        caller = GeminiCaller(cfg, con)
+    except RuntimeError as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1) from e
+    ids = [product] if product else desc.products_to_describe(con, redo)
+    if not ids:
+        console.print("Nothing to describe. Run `lister clean` first (or use --redo).")
+    results = []
+    try:
+        for i, pid in enumerate(ids, start=1):
+            with console.status(f"Describing {pid} ({i}/{len(ids)})..."):
+                try:
+                    results.append(
+                        desc.describe_product(con, pid, cfg["paths"]["output"], cfg, caller)
+                    )
+                except DailyLimitReached:
+                    console.print("[yellow]Gemini daily limit reached; continue tomorrow.[/yellow]")
+                    break
+    finally:
+        con.close()
+
+    for r in results:
+        if not r.ok:
+            console.print(f"[red]{r.product_id}: {r.error}[/red]")
+            continue
+        if show:
+            shown = dict(r.listing)
+            text = shown["research"]["text"]
+            shown["research"] = {
+                **shown["research"],
+                "text": text[:300] + ("…" if len(text) > 300 else ""),
+            }
+            console.rule(r.product_id)
+            console.print_json(json.dumps(shown, ensure_ascii=False))
+    ok = sum(r.ok for r in results)
+    console.print(f"{ok}/{len(results)} ready for review. Gemini calls this run: {caller.calls}")
+
+
+@app.command()
 def benchmark(
     photos_per_product: int = typer.Option(5, help="Assumed photos per product for the estimate."),
 ) -> None:
