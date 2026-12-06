@@ -10,8 +10,10 @@ paths:
   chrome_profile: data/chrome-profile
 
 gemini:
-  # Use whichever Flash model Google AI Studio lists as free for your project.
-  model: gemini-flash-latest
+  # A Flash model your key can use on the free tier (checked 2026-12-06).
+  # If doctor's Gemini call fails with 404, pick another Flash model from AI Studio.
+  model: gemini-3.5-flash
+  timeout_seconds: 60
   # Free-tier limits; check AI Studio for your project's current numbers.
   requests_per_minute: 10
   requests_per_day: 250
@@ -19,6 +21,14 @@ gemini:
 grouping:
   time_gap_seconds: 90        # split products when photos are further apart than this
   clip_similarity: 0.75       # split when neighbouring photos are less similar than this
+  borderline_margin: 0.05     # similarities within this of the threshold are checked by Gemini
+  clip_model: Qdrant/clip-ViT-B-32-vision   # fastembed ONNX model, CPU only
+  separator:                  # the blank sheet with NEXT written on it
+    min_paper_brightness: 140
+    max_mean_saturation: 40
+    min_flat_fraction: 0.75
+    min_ink_fraction: 0.003
+    max_ink_fraction: 0.2
 
 images:
   size_px: 1080

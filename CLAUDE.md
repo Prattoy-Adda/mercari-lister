@@ -81,6 +81,13 @@ for cp312 with a macOS version <= 13.
 - `src/lister/doctor.py`: `lister doctor` checks (Python, config, package imports, key,
   Gemini ping, Chrome, disk, RAM, photo folders, data/app.db + logs/)
 - `src/lister/platform_info.py`: OS helpers, `require_macos()`
+- `src/lister/db.py`: SQLite schema (products, photos, embeddings cache, gemini_calls)
+- `src/lister/gemini.py`: Gemini client (timeout, retry on 429/5xx, rpm/day limits, call log)
+- `src/lister/group.py`: `lister group` (subfolders > NEXT separator card > time gap > CLIP,
+  Gemini only for borderline CLIP scores); copies originals to output/<id>/originals/
+- `src/lister/benchmark.py`: `lister benchmark` (temp db; one real Gemini call)
+
+Models are cached in `data/models` (fastembed CLIP) and `~/.rembg` (rembg).
 
 ## Commands
 

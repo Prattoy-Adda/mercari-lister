@@ -85,8 +85,9 @@ def check_gemini(cfg: dict[str, Any], call: Callable[[str, str], str] | None = N
 
 def _gemini_ping(key: str, model: str) -> str:
     from google import genai
+    from google.genai import types
 
-    client = genai.Client(api_key=key)
+    client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=30_000))
     resp = client.models.generate_content(model=model, contents="Reply with the single word OK.")
     return resp.text or ""
 
