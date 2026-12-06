@@ -1,0 +1,58 @@
+# Copy this file to config.local.yaml (git-ignored) on each computer and edit it there.
+# Never put the Gemini API key here: run `uv run lister set-key` instead.
+
+paths:
+  # ~ is your home folder on both Windows and macOS.
+  inbox: ~/MercariPhotos/inbox      # drop new photos here (one folder, or one subfolder per product)
+  output: ~/MercariPhotos/output    # one folder per product: cleaned photos + listing.json
+  posted: ~/MercariPhotos/posted    # products already listed
+  # Separate Chrome profile used only by `lister post` (relative = inside the project).
+  chrome_profile: data/chrome-profile
+
+gemini:
+  # Use whichever Flash model Google AI Studio lists as free for your project.
+  model: gemini-flash-latest
+  # Free-tier limits; check AI Studio for your project's current numbers.
+  requests_per_minute: 10
+  requests_per_day: 250
+
+grouping:
+  time_gap_seconds: 90        # split products when photos are further apart than this
+  clip_similarity: 0.75       # split when neighbouring photos are less similar than this
+
+images:
+  size_px: 1080
+  jpeg_quality: 90
+  rembg_model: isnet-general-use
+  rembg_fallback_model: u2net
+  max_photos: 20              # Mercari limit
+
+listing:
+  language: ja
+  title_max_chars: 40         # Mercari limit
+
+prices:
+  minimum_jpy: 300            # Mercari minimum
+  maximum_jpy: 9999999        # Mercari maximum
+  round_to_jpy: 10
+  quick_sale_factor: 1.0      # e.g. 0.9 to price 10% lower for faster sales
+  category_factors: {}        # e.g. {"本・雑誌・漫画": 0.9}
+
+# TODO: still to decide. What kinds of products do you sell (clothes, electronics,
+# books, mixed)? Category-specific prompts and price rules are added once known.
+product_types: []             # PLACEHOLDER
+
+# TODO: still to decide. Fill these in before using `lister post` (Phase 6).
+shipping:
+  who_pays: null              # PLACEHOLDER, e.g. 送料込み(出品者負担) or 着払い(購入者負担)
+  method: null                # PLACEHOLDER, e.g. らくらくメルカリ便
+  days_to_ship: null          # PLACEHOLDER, e.g. 1~2日で発送
+  ship_from_prefecture: null  # PLACEHOLDER, e.g. 東京都
+
+posting:
+  daily_fill_cap: 5           # start at 5 to 10; raise slowly only if the account stays healthy
+  hard_max_fills_per_day: 10  # code refuses more than this regardless of the cap above
+
+doctor:
+  min_free_disk_gb: 5
+  min_free_ram_gb: 1.5

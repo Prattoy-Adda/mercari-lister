@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>FAKE 出品ページ (test fixture, not Mercari)</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 2em auto; }
+  .banner { background: #fee; border: 2px solid #c00; padding: .5em; font-weight: bold; }
+  label { display: block; margin-top: 1em; font-weight: bold; }
+  input, textarea, select { width: 100%; box-sizing: border-box; }
+  #submit-button { margin-top: 2em; padding: 1em; width: 100%; background: #c00; color: #fff; }
+</style>
+</head>
+<body>
+<!--
+  A local stand-in for the Mercari sell page, so the Phase 6 form filler
+  (lister post) can be developed and tested on the Windows laptop without
+  ever visiting Mercari. Field structure is approximate. Real selectors live
+  in src/lister/mercari_selectors.py; tests map them to the ids below.
+-->
+<p class="banner">TEST FIXTURE: this is not Mercari. Nothing is posted anywhere.</p>
+<form id="sell-form" onsubmit="event.preventDefault(); done();">
+  <label for="photo-input">出品画像 (最大20枚)</label>
+  <input id="photo-input" type="file" accept="image/*" multiple>
+  <div id="photo-count">0 枚</div>
+
+  <label for="category">カテゴリー</label>
+  <input id="category" type="text" placeholder="例: レディース > トップス > Tシャツ">
+
+  <label for="condition">商品の状態</label>
+  <select id="condition">
+    <option value="">選択してください</option>
+    <option>新品、未使用</option>
+    <option>未使用に近い</option>
+    <option>目立った傷や汚れなし</option>
+    <option>やや傷や汚れあり</option>
+    <option>傷や汚れあり</option>
+    <option>全体的に状態が悪い</option>
+  </select>
+
+  <label for="title">商品名 (40文字まで)</label>
+  <input id="title" type="text" maxlength="40">
+
+  <label for="description">商品の説明 (1000文字まで)</label>
+  <textarea id="description" rows="8" maxlength="1000"></textarea>
+
+  <label for="shipping-payer">配送料の負担</label>
+  <select id="shipping-payer">
+    <option value="">選択してください</option>
+    <option>送料込み(出品者負担)</option>
+    <option>着払い(購入者負担)</option>
+  </select>
+
+  <label for="shipping-method">配送の方法</label>
+  <select id="shipping-method">
+    <option value="">選択してください</option>
+    <option>らくらくメルカリ便</option>
+    <option>ゆうゆうメルカリ便</option>
+    <option>未定</option>
+  </select>
+
+  <label for="ship-from">発送元の地域</label>
+  <select id="ship-from">
+    <option value="">選択してください</option>
+    <option>北海道</option><option>東京都</option><option>大阪府</option><option>沖縄県</option>
+  </select>
+
+  <label for="days-to-ship">発送までの日数</label>
+  <select id="days-to-ship">
+    <option value="">選択してください</option>
+    <option>1~2日で発送</option>
+    <option>2~3日で発送</option>
+    <option>4~7日で発送</option>
+  </select>
+
+  <label for="price">販売価格 (¥300〜9,999,999)</label>
+  <input id="price" type="number" min="300" max="9999999">
+
+  <button id="submit-button" type="submit">出品する</button>
+</form>
+<div id="complete" hidden>
+  <h1>出品が完了しました (fake)</h1>
+  <a id="item-link" href="#item/m00000000000">商品ページを見る</a>
+</div>
+<script>
+  document.getElementById("photo-input").addEventListener("change", (e) => {
+    document.getElementById("photo-count").textContent = e.target.files.length + " 枚";
+  });
+  function done() {
+    document.getElementById("sell-form").hidden = true;
+    document.getElementById("complete").hidden = false;
+    history.replaceState(null, "", "#complete");
+  }
+</script>
+</body>
+</html>
